@@ -9,6 +9,7 @@ A DuckDB extension for Bitcoin Silent Payments (BIP-352) scanning using [Ultrafa
 - **CPU + GPU**: CPU-only by default, with optional CUDA, OpenCL, or Metal GPU acceleration
 - **Batch processing**: Configurable batch sizes for optimal throughput
 - **Automatic backend selection**: Detects available GPUs and selects the best backend
+- **Paycode scanning (experimental)**: `spv1_scan` scans for SP v1 paycodes, a draft that extends Silent Payments to P2MR outputs and P-521 keys. It runs on the CPU and CUDA.
 
 ## Building
 
@@ -35,6 +36,12 @@ For Metal GPU support (optional, macOS only):
 
 ```bash
 git clone --recursive https://github.com/sparrowwallet/duckdb-ufsecp-extension.git
+cd duckdb-ufsecp-extension
+```
+
+`spv1_scan` is only in the `spv1` branch of this fork:
+```bash
+git clone --recursive -b spv1 https://github.com/kdmukAI-bot/duckdb-ufsecp-extension.git
 cd duckdb-ufsecp-extension
 ```
 
@@ -70,6 +77,11 @@ GEN=ninja make test
 
 The compiled extension is at `build/release/extension/ufsecp/ufsecp.duckdb_extension`.
 The compiled DuckDB binary at `build/release/duckdb` loads the extension automatically.
+
+To build for one GPU generation, which is faster, or for GPUs older than Ampere, give the compute capabilities without the dot, oldest first. `ufsecp_scan` needs 80 or newer. `spv1_scan` also works on older GPUs, and has been tested on 61 (a GeForce GTX 1070, with CUDA Toolkit 12.4). An RTX 40 series GPU is 89:
+```bash
+UFSECP_ENABLE_CUDA=ON UFSECP_CUDA_ARCHITECTURES=89 GEN=ninja make
+```
 
 ### Loading the extension
 
@@ -170,6 +182,54 @@ The percentage is computed in one of two ways depending on whether the caller su
 For Frigate-style usage where a `WHERE height >= ?` filter is applied to the input subquery, run a `SELECT COUNT(*)` with the same filter once just before the scan and pass the result as `total_rows`. The COUNT is essentially free against `tweak` thanks to row-group zonemaps on `height` (~1–2 ms warm, ≤20 ms cold) — far cheaper than the scan it gates.
 
 Progress is tracked per scan key. The entry is created when `ufsecp_scan` binds and removed when the query completes or is cancelled.
+
+### `spv1_scan(input_table, payload, scan_key_secp256k1, scan_key_p521, labels, [backend, batch_size, total_rows])`
+
+Finds the transactions that may pay an SP v1 paycode. The [`spv1` branch of our Frigate fork](https://github.com/kdmukAI-bot/frigate/tree/spv1) uses it to serve paycode scans. The format comes from the Shareable Paycodes draft (silent payments version 1) and can still change. The scan builds the output's script tree with the leaves of the Hashstone proposal.
+
+The scan makes up to two key exchanges for each row: one on secp256k1 and one on P-521. It makes an exchange only if the paycode and the row both have a key on that curve. It hashes the results into the spend keys' tweaks, builds the script tree for `k = 0`, and compares the first 8 bytes of the root with the row's outputs. A client checks the matches itself, higher values of `k` included.
+
+**Parameters:**
+- `input_table` (TABLE): columns in this order:
+  - `txid` (BLOB)
+  - `height` (INTEGER)
+  - `tweak_x` (BLOB): input hash times the sum of the counted secp256k1 keys, as 64 bytes, little-endian x then y. NULL if the inputs show no secp256k1 key. Empty if they do but have no tweak point, because the keys add up to zero.
+  - `tweak_p` (BLOB): the same for P-521, as 132 bytes
+  - `outputs` (BIGINT[]): the first 8 bytes of each P2MR output's program, as a big-endian integer
+- `payload` (BLOB): the paycode's data part, decoded to bytes, without the version
+- `scan_key_secp256k1` (BLOB): 32 bytes, big-endian, or NULL if the paycode has no such key
+- `scan_key_p521` (BLOB): 66 bytes, big-endian, or NULL if the paycode has no such key
+- `labels` (UINTEGER[]): labels to scan for. The unlabeled paycode is always included.
+- `backend` (VARCHAR, optional): `'cpu'`, `'gpu'`, or `'auto'` (default)
+- `batch_size` (INTEGER, optional): rows per batch. Default 262,144.
+- `total_rows` (BIGINT, optional): number of input rows, for `spv1_progress`
+
+**Returns:** `txid`, `height`, `tweak_x`, and `tweak_p` of each match. An empty tweak point comes back as NULL.
+
+The scan refuses invalid paycodes and scan keys that don't match the paycode. If a GPU batch fails, that batch runs on the CPU, with a line on stderr.
+
+`spv1_progress(payload)` works like `ufsecp_progress`. `spv1_backend()` works like `ufsecp_backend`.
+
+**Tests.** `test/sql/spv1.test` has a selection of the draft's test vectors. `test/spv1` runs all of them, with and without DuckDB:
+```bash
+python3 test/spv1/vectors.py <the draft's test-vectors.json> build/.spv1/cases.txt
+sh test/spv1/build.sh 89                                      # compute capability; leave it out for the CPU alone
+build/.spv1/test_cpu build/.spv1/cases.txt
+build/.spv1/test_cuda build/.spv1/cases.txt cuda 131072       # then times 131,072 rows; SPV1_TIMINGS=1 shows each stage
+build/.spv1/test_cpu build/.spv1/cases.txt tweaks > build/.spv1/sql_cases.txt
+python3 test/spv1/sql_test.py build/release/duckdb build/.spv1/sql_cases.txt gpu
+python3 test/spv1/bench.py build/release/duckdb build/.spv1/sql_cases.txt
+```
+
+**Speed,** in transactions per second. The paycode has both scan keys. The scan includes label 0.
+
+| Paycode | Inputs show | GeForce GTX 1070 | Ryzen 5 5600X, 12 threads |
+|---|---|---|---|
+| secp256k1 spend key, no escape hatch | secp256k1 | 1,080,000 | 92,000 |
+| | P-521 | 73,000 | 27,000 |
+| | both | 69,000 | 22,000 |
+
+The P-521 arithmetic in `src/spv1` is written for this scan. It isn't constant-time, so a machine that others can time shouldn't scan with it.
 
 ## Precomputed table cache
 

@@ -2,6 +2,7 @@
 
 #include "ufsecp_extension.hpp"
 #include "ufsecp_gpu_limits.hpp"
+#include "spv1/duckdb_spv1.hpp"
 #include "duckdb.hpp"
 #include "duckdb/common/exception.hpp"
 #include "duckdb/function/scalar_function.hpp"
@@ -1130,6 +1131,8 @@ static OperatorFinalizeResultType UfsecpScanFinalFunction(ExecutionContext &cont
 // ============================================================================
 
 static void LoadInternal(ExtensionLoader &loader) {
+	RegisterSpv1(loader);
+
 	// Use w=12 precompute table (~5 MB) instead of default w=18 (~244 MB).
 	// Smaller table avoids stack overflow during build on Windows (1 MB default thread stack)
 	// and is fast enough for the CPU fallback path.
