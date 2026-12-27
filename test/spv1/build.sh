@@ -14,7 +14,14 @@ if [ ! -f $lib ]; then
     cmake --build $out/lib -j"$(nproc)" --target fastsecp256k1
 fi
 inc="-Isrc/spv1 -IUltrafastSecp256k1/src/cpu/include"
-g++ -O3 -std=c++20 -Wall $inc -c src/spv1/host.cpp -o $out/host.o & jobs=$!
+cpu_flags=
+avx=
+if [ "$(uname -m)" = x86_64 ]; then
+    cpu_flags=-DSPV1_CPU_AVX2=1
+    avx=$out/p521_avx2.o
+    g++ -O3 -std=c++20 -Wall -mavx2 $inc -c src/spv1/p521_avx2.cpp -o $avx & jobs=$!
+fi
+g++ -O3 -std=c++20 -Wall $cpu_flags $inc -c src/spv1/host.cpp -o $out/host.o & jobs="$jobs $!"
 if [ -n "$1" ]; then
     nvcc -arch="sm_$1" -std=c++17 -O3 -DSPV1_CUDA -DSPV1_CUDA_MIN_ARCH="$1" -Isrc/spv1 \
         -IUltrafastSecp256k1/src/cuda/include -IUltrafastSecp256k1/include \
@@ -23,5 +30,5 @@ if [ -n "$1" ]; then
 fi
 g++ -O2 -std=c++20 -Wall $inc -c test/spv1/engine_test.cpp -o $out/test_cpu.o
 for job in $jobs; do wait "$job"; done
-g++ $out/test_cpu.o $out/host.o $lib -lpthread -o $out/test_cpu
-[ -z "$1" ] || g++ $out/test_cuda.o $out/cuda.o $out/host.o $lib -lcudart_static -lpthread -ldl -lrt -o $out/test_cuda
+g++ $out/test_cpu.o $out/host.o $avx $lib -lpthread -o $out/test_cpu
+[ -z "$1" ] || g++ $out/test_cuda.o $out/cuda.o $out/host.o $avx $lib -lcudart_static -lpthread -ldl -lrt -o $out/test_cuda

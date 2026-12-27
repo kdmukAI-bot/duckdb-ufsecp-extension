@@ -24,11 +24,13 @@
 #ifndef SPV1_MUL
 #define SPV1_MUL __device__ __noinline__
 #endif
+#define SPV1_SQR SPV1_MUL
 #define SPV1_UNROLL _Pragma("unroll")
 #else
 #define SPV1_HD inline
 #define SPV1_HD_CALL inline
-#define SPV1_MUL inline
+#define SPV1_MUL __attribute__((noinline))
+#define SPV1_SQR SPV1_MUL
 #define SPV1_UNROLL _Pragma("GCC unroll 18")
 #endif
 
@@ -103,22 +105,63 @@ struct P521Field {
 	}
 
 	SPV1_MUL static P521Field mul(const P521Field &a, const P521Field &b) {
-		Wide c[N];
-		SPV1_UNROLL
-		for (int k = 0; k < N; k++) {
-			Wide lo = 0, hi = 0;
-		SPV1_UNROLL
-			for (int i = 0; i <= k; i++)
-				lo += Wide(a.v[i]) * b.v[k - i];
-		SPV1_UNROLL
-			for (int i = k + 1; i < N; i++)
-				hi += Wide(a.v[i]) * b.v[k + N - i];
-			c[k] = lo + 2 * hi;
+		if constexpr (N == 9 && sizeof(Limb) == 8) {
+			// Karatsuba on three 3-limb pieces: six products of pieces take 54 limb products,
+			// where schoolbook multiplication takes 81. z1, z3, and z5 become the cross terms.
+			auto product3 = [](const Limb *x, const Limb *y, Wide *out) {
+				for (int i = 0; i < 5; i++)
+					out[i] = 0;
+				for (int i = 0; i < 3; i++)
+					for (int j = 0; j < 3; j++)
+						out[i + j] += Wide(x[i]) * y[j];
+			};
+			Limb a01[3], a12[3], a02[3], b01[3], b12[3], b02[3];
+			for (int i = 0; i < 3; i++) {
+				a01[i] = a.v[i] + a.v[i + 3];
+				a12[i] = a.v[i + 3] + a.v[i + 6];
+				a02[i] = a.v[i] + a.v[i + 6];
+				b01[i] = b.v[i] + b.v[i + 3];
+				b12[i] = b.v[i + 3] + b.v[i + 6];
+				b02[i] = b.v[i] + b.v[i + 6];
+			}
+			Wide z0[5], z1[5], z2[5], z3[5], z4[5], z5[5], c[N] = {};
+			product3(a.v, b.v, z0);
+			product3(a01, b01, z1);
+			product3(a.v + 3, b.v + 3, z2);
+			product3(a12, b12, z3);
+			product3(a.v + 6, b.v + 6, z4);
+			product3(a02, b02, z5);
+			// Interpolate directly into the folded columns instead of materializing all 17.
+			for (int i = 0; i < 5; i++) {
+				z1[i] -= z0[i] + z2[i];
+				z3[i] -= z2[i] + z4[i];
+				z5[i] -= z0[i] + z4[i];
+				c[i] += z0[i] + 2 * z3[i];
+				c[i + 3] += z1[i] + 2 * z4[i];
+				if (i < 3)
+					c[i + 6] += z2[i] + z5[i];
+				else
+					c[i - 3] += 2 * (z2[i] + z5[i]);
+			}
+			return reduce(c);
+		} else {
+			Wide c[N];
+			SPV1_UNROLL
+			for (int k = 0; k < N; k++) {
+				Wide lo = 0, hi = 0;
+			SPV1_UNROLL
+				for (int i = 0; i <= k; i++)
+					lo += Wide(a.v[i]) * b.v[k - i];
+			SPV1_UNROLL
+				for (int i = k + 1; i < N; i++)
+					hi += Wide(a.v[i]) * b.v[k + N - i];
+				c[k] = lo + 2 * hi;
+			}
+			return reduce(c);
 		}
-		return reduce(c);
 	}
 
-	SPV1_MUL static P521Field sqr(const P521Field &a) {
+	SPV1_SQR static P521Field sqr(const P521Field &a) {
 		Wide c[N];
 		SPV1_UNROLL
 		for (int k = 0; k < N; k++) {

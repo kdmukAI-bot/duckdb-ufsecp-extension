@@ -14,6 +14,11 @@
 
 namespace spv1 {
 
+#ifdef SPV1_CPU_AVX2
+void ladder_p_avx2(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
+                   uint64_t *z, size_t stride, uint32_t n);
+#endif
+
 namespace {
 
 using Bytes = std::vector<uint8_t>;
@@ -241,6 +246,17 @@ struct CpuBackend {
 	void download(const uint8_t *from, uint8_t *to, size_t n) {
 		memcpy(to, from, n);
 	}
+#ifdef SPV1_CPU_AVX2
+	void run(const Ladder<FieldP> &body, uint32_t n) {
+		if (__builtin_cpu_supports("avx2")) {
+			ladder_p_avx2(body.plan, body.tx.p, body.ty.p, body.tx.stride, body.x.p, body.y.p, body.z.p,
+			              body.x.stride, n);
+			return;
+		}
+		for (uint32_t i = 0; i < n; i++)
+			body(i);
+	}
+#endif
 	template <class Body>
 	void run(const Body &body, uint32_t n) {
 		for (uint32_t i = 0; i < n; i++)
