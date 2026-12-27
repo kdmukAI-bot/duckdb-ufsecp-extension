@@ -118,7 +118,7 @@ void check(cudaError_t error, const char *what) {
 }
 
 template <class Body>
-__global__ void body_kernel(Body body, uint32_t n) {
+__global__ void __launch_bounds__(256, 2) body_kernel(Body body, uint32_t n) {
 	uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
 	if (i < n)
 		body(i);
@@ -214,7 +214,7 @@ struct Device {
 	}
 	template <class Body>
 	void run(const Body &body, uint32_t n) {
-		constexpr uint32_t block = 128;
+		constexpr uint32_t block = 256;
 		auto start = std::chrono::steady_clock::now();
 		body_kernel<Body><<<(n + block - 1) / block, block>>>(body, n);
 		check(cudaGetLastError(), "starting a kernel");

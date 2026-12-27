@@ -225,9 +225,9 @@ python3 test/spv1/bench.py build/release/duckdb build/.spv1/sql_cases.txt
 
 | Paycode | Inputs show | GeForce GTX 1070 | Ryzen 5 5600X, 12 threads |
 |---|---|---|---|
-| secp256k1 spend key, no escape hatch | secp256k1 | 1,080,000 | 92,000 |
-| | P-521 | 73,000 | 27,000 |
-| | both | 69,000 | 22,000 |
+| secp256k1 spend key, no escape hatch | secp256k1 | 1,100,000 | 92,000 |
+| | P-521 | 113,000 | 27,000 |
+| | both | 105,000 | 22,000 |
 
 The P-521 arithmetic in `src/spv1` is written for this scan. It isn't constant-time, so a machine that others can time shouldn't scan with it.
 
