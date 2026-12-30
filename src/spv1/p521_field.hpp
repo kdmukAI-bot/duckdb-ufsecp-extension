@@ -22,7 +22,13 @@
 #define SPV1_HD __device__ __forceinline__
 #define SPV1_HD_CALL __device__
 #ifndef SPV1_MUL
+// On sm_89, inlining is much faster: it removes almost all of the ladder's per-thread
+// stack.
+#if SPV1_CUDA_MIN_ARCH >= 80
+#define SPV1_MUL __device__ __forceinline__
+#else
 #define SPV1_MUL __device__ __noinline__
+#endif
 #endif
 #define SPV1_SQR SPV1_MUL
 #define SPV1_UNROLL _Pragma("unroll")

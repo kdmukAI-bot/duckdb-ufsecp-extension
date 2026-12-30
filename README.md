@@ -78,7 +78,7 @@ GEN=ninja make test
 The compiled extension is at `build/release/extension/ufsecp/ufsecp.duckdb_extension`.
 The compiled DuckDB binary at `build/release/duckdb` loads the extension automatically.
 
-To build for one GPU generation, which is faster, or for GPUs older than Ampere, give the compute capabilities without the dot, oldest first. `ufsecp_scan` needs 80 or newer. `spv1_scan` also works on older GPUs, and has been tested on 61 (a GeForce GTX 1070, with CUDA Toolkit 12.4). An RTX 40 series GPU is 89:
+To build for one GPU generation, which is faster, or for GPUs older than Ampere, give the compute capabilities without the dot, oldest first. `ufsecp_scan` needs 80 or newer. `spv1_scan` also works on older GPUs, and has been tested on 61 (a GeForce GTX 1070, with CUDA Toolkit 12.4) and 89 (a GeForce RTX 4070, with CUDA Toolkit 13.1). An RTX 40 series GPU is 89:
 ```bash
 UFSECP_ENABLE_CUDA=ON UFSECP_CUDA_ARCHITECTURES=89 GEN=ninja make
 ```
@@ -223,13 +223,13 @@ python3 test/spv1/bench.py build/release/duckdb build/.spv1/sql_cases.txt
 
 **Speed,** in transactions per second. The paycode has both scan keys. The scan includes label 0.
 
-| Paycode | Inputs show | GeForce GTX 1070 | Ryzen 5 5600X, 12 threads |
-|---|---|---|---|
-| secp256k1 spend key, no escape hatch | secp256k1 | 1,100,000 | 87,000 |
-| | P-521 | 113,000 | 35,000 |
-| | both | 105,000 | 25,000 |
+| Paycode | Inputs show | GeForce GTX 1070 | GeForce RTX 4070 | Ryzen 5 5600X, 12 threads | Ryzen 9 9900X, 24 threads |
+|---|---|---|---|---|---|
+| secp256k1 spend key, no escape hatch | secp256k1 | 1,100,000 | 11,400,000 | 87,000 | 273,000 |
+| | P-521 | 113,000 | 2,150,000 | 35,000 | 115,000 |
+| | both | 105,000 | 1,880,000 | 25,000 | 87,000 |
 
-On an x86-64 CPU with AVX2, the P-521 key exchange runs four rows at a time. Other CPUs run it one row at a time.
+The RTX 4070 and Ryzen 9 9900X figures are from the engine test above on 2026-12-30, with 1,048,576 rows on the GPU and 16,384 on each CPU thread. On an x86-64 CPU with AVX2, the P-521 key exchange runs four rows at a time. Other CPUs run it one row at a time.
 
 The P-521 arithmetic in `src/spv1` is written for this scan. It isn't constant-time, so a machine that others can time shouldn't scan with it.
 

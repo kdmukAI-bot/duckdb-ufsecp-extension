@@ -117,15 +117,40 @@ void check(cudaError_t error, const char *what) {
 		throw std::runtime_error(std::string("CUDA: ") + what + ": " + cudaGetErrorString(error));
 }
 
+// On sm_89, 128-thread blocks and no launch bound are fastest: P-521 can use 255
+// registers with little stack instead of spilling to fit more resident threads. Older
+// builds keep the sm_61 tuning. Define the macros to benchmark other settings.
+#ifndef SPV1_CUDA_BLOCK
+#define SPV1_CUDA_BLOCK (SPV1_CUDA_MIN_ARCH >= 80 ? 128 : 256)
+#endif
+#ifndef SPV1_CUDA_MIN_BLOCKS
+#define SPV1_CUDA_MIN_BLOCKS 2
+#endif
+#ifndef SPV1_CUDA_LAUNCH_BOUNDS
+#if SPV1_CUDA_MIN_ARCH >= 80
+#define SPV1_CUDA_LAUNCH_BOUNDS
+#else
+#define SPV1_CUDA_LAUNCH_BOUNDS __launch_bounds__(SPV1_CUDA_BLOCK, SPV1_CUDA_MIN_BLOCKS)
+#endif
+#endif
+
 template <class Body>
-__global__ void __launch_bounds__(256, 2) body_kernel(Body body, uint32_t n) {
+__global__ void SPV1_CUDA_LAUNCH_BOUNDS body_kernel(Body body, uint32_t n) {
 	uint32_t i = blockIdx.x * blockDim.x + threadIdx.x;
 	if (i < n)
 		body(i);
 }
 
-constexpr int BASE_BITS_P = 12; // 43 windows, 25 MB
-constexpr int BASE_BITS_X = 12; // 22 windows, 6 MB
+#ifndef SPV1_BASE_BITS_P
+#define SPV1_BASE_BITS_P (SPV1_CUDA_MIN_ARCH >= 80 ? 14 : 12)
+#endif
+#ifndef SPV1_BASE_BITS_X
+#define SPV1_BASE_BITS_X 12
+#endif
+// P-521: 37 windows and 87 MB at 14 bits, or 43 windows and 25 MB at 12.
+// secp256k1: 22 windows and 6 MB.
+constexpr int BASE_BITS_P = SPV1_BASE_BITS_P;
+constexpr int BASE_BITS_X = SPV1_BASE_BITS_X;
 constexpr uint32_t MAX_ROWS = 1 << 18;
 
 // One device: its tables, and memory that grows to the largest chunk seen. The mutex is held
@@ -214,7 +239,7 @@ struct Device {
 	}
 	template <class Body>
 	void run(const Body &body, uint32_t n) {
-		constexpr uint32_t block = 256;
+		constexpr uint32_t block = SPV1_CUDA_BLOCK;
 		auto start = std::chrono::steady_clock::now();
 		body_kernel<Body><<<(n + block - 1) / block, block>>>(body, n);
 		check(cudaGetLastError(), "starting a kernel");
