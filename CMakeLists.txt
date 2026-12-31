@@ -133,10 +133,10 @@ include_directories(src/spv1)
 # x86-64-v2 machines can still load the same extension. Other architectures keep the
 # scalar ladder.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|X64" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    list(APPEND EXTENSION_SOURCES src/spv1/p521_avx2.cpp src/spv1/p521_avx512.cpp src/spv1/p521_ifma.cpp)
+    list(APPEND EXTENSION_SOURCES src/spv1/p521_avx2.cpp src/spv1/p521_avx512.cpp src/spv1/p521_ifma.cpp src/spv1/secp_ifma.cpp)
     set_source_files_properties(src/spv1/p521_avx2.cpp PROPERTIES COMPILE_OPTIONS "-mavx2")
     set_source_files_properties(src/spv1/p521_avx512.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f")
-    set_source_files_properties(src/spv1/p521_ifma.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512ifma")
+    set_source_files_properties(src/spv1/p521_ifma.cpp src/spv1/secp_ifma.cpp PROPERTIES COMPILE_OPTIONS "-mavx512f;-mavx512ifma")
     add_compile_definitions(SPV1_CPU_AVX2=1 SPV1_CPU_AVX512=1 SPV1_CPU_IFMA=1)
 endif()
 if(UFSECP_ENABLE_CUDA)

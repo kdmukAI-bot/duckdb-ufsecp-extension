@@ -23,6 +23,8 @@ void ladder_p_avx512(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_
                      uint64_t *z, size_t stride, uint32_t n);
 #endif
 #ifdef SPV1_CPU_IFMA
+void ladder_x_ifma(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
+                   uint64_t *z, size_t stride, uint32_t n);
 void ladder_p_ifma(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
                    uint64_t *z, size_t stride, uint32_t n);
 #endif
@@ -254,6 +256,17 @@ struct CpuBackend {
 	void download(const uint8_t *from, uint8_t *to, size_t n) {
 		memcpy(to, from, n);
 	}
+#ifdef SPV1_CPU_IFMA
+	void run(const Ladder<FieldX> &body, uint32_t n) {
+		if (__builtin_cpu_supports("avx512ifma")) {
+			ladder_x_ifma(body.plan, body.tx.p, body.ty.p, body.tx.stride, body.x.p, body.y.p, body.z.p,
+			              body.x.stride, n);
+			return;
+		}
+		for (uint32_t i = 0; i < n; i++)
+			body(i);
+	}
+#endif
 #ifdef SPV1_CPU_AVX2
 	void run(const Ladder<FieldP> &body, uint32_t n) {
 #ifdef SPV1_CPU_IFMA
