@@ -226,10 +226,10 @@ python3 test/spv1/bench.py build/release/duckdb build/.spv1/sql_cases.txt
 | Paycode | Inputs show | GeForce GTX 1070 | GeForce RTX 4070 | Ryzen 5 5600X, 12 threads | Ryzen 9 9900X, 24 threads |
 |---|---|---|---|---|---|
 | secp256k1 spend key, no escape hatch | secp256k1 | 1,100,000 | 11,400,000 | 87,000 | 273,000 |
-| | P-521 | 113,000 | 2,150,000 | 35,000 | 115,000 |
-| | both | 105,000 | 1,880,000 | 25,000 | 87,000 |
+| | P-521 | 113,000 | 2,150,000 | 35,000 | 360,000 |
+| | both | 105,000 | 1,880,000 | 25,000 | 180,000 |
 
-The RTX 4070 and Ryzen 9 9900X figures are from the engine test above on 2026-12-30, with 1,048,576 rows on the GPU and 16,384 on each CPU thread. On an x86-64 CPU with AVX2, the P-521 key exchange runs four rows at a time. Other CPUs run it one row at a time.
+The RTX 4070 and Ryzen 9 9900X figures are from the engine test above on 2026-12-30, with 1,048,576 rows on the GPU and 16,384 on each CPU thread. On an x86-64 CPU with AVX512-IFMA, the P-521 key exchange runs eight rows at a time. Without IFMA, it runs eight rows at a time with AVX-512 and four with AVX2. The host checks the CPU at run time. On other CPUs, and for secp256k1 on every CPU, the key exchange runs one row at a time.
 
 The P-521 arithmetic in `src/spv1` is written for this scan. It isn't constant-time, so a machine that others can time shouldn't scan with it.
 

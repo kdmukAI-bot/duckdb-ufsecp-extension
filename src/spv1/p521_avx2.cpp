@@ -9,7 +9,11 @@
 namespace spv1 {
 
 using FieldP = P521Field<LimbsCpu>;
+// Each SIMD header has a VecP with the same name. Keep its out-of-line symbols local to
+// this TU.
+namespace {
 #include "p521_vec4.hpp"
+}
 
 void ladder_p_avx2(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
                    uint64_t *z, size_t stride, uint32_t n) {

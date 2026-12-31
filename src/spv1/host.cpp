@@ -18,6 +18,14 @@ namespace spv1 {
 void ladder_p_avx2(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
                    uint64_t *z, size_t stride, uint32_t n);
 #endif
+#ifdef SPV1_CPU_AVX512
+void ladder_p_avx512(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
+                     uint64_t *z, size_t stride, uint32_t n);
+#endif
+#ifdef SPV1_CPU_IFMA
+void ladder_p_ifma(const Plan *plan, uint64_t *tx, uint64_t *ty, size_t table_stride, uint64_t *x, uint64_t *y,
+                   uint64_t *z, size_t stride, uint32_t n);
+#endif
 
 namespace {
 
@@ -248,6 +256,20 @@ struct CpuBackend {
 	}
 #ifdef SPV1_CPU_AVX2
 	void run(const Ladder<FieldP> &body, uint32_t n) {
+#ifdef SPV1_CPU_IFMA
+		if (__builtin_cpu_supports("avx512ifma")) {
+			ladder_p_ifma(body.plan, body.tx.p, body.ty.p, body.tx.stride, body.x.p, body.y.p, body.z.p,
+			              body.x.stride, n);
+			return;
+		}
+#endif
+#ifdef SPV1_CPU_AVX512
+		if (__builtin_cpu_supports("avx512f")) {
+			ladder_p_avx512(body.plan, body.tx.p, body.ty.p, body.tx.stride, body.x.p, body.y.p, body.z.p,
+			                body.x.stride, n);
+			return;
+		}
+#endif
 		if (__builtin_cpu_supports("avx2")) {
 			ladder_p_avx2(body.plan, body.tx.p, body.ty.p, body.tx.stride, body.x.p, body.y.p, body.z.p,
 			              body.x.stride, n);
